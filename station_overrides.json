@@ -1356,6 +1356,10 @@
    }
   }
  },
+ "LAS PRIV": {
+  "scored_from": "2026-12-03",
+  "_comment": "JSX, the fifth JSX page (Sam, 2026-12-03). No service pins are needed: the sheet name starts 'LAS', so the catalog's {LOC} resolves to LAS on its own, exactly as DAL PRIV does. Deliberately NOT hours_from_first_debrief, which the other four JSX pages use - LAS already holds 18 JSX debriefs dated 2026-10-21 to 2026-11-21, worth 326.6 h of budget, that Foxtrot's crew did not work: 'LAS PRIV' has existed in Paylocity since before then with 5 hourly techs and ZERO punches, ever. Deriving the gate from the debriefs would launch the page on 10/21 and publish October and November as 326.6 h of budget against 0 worked hours - the 'infinitely under' reading the launch gate exists to prevent, and November is closed history. scored_from pins the page to the handover instead, the way LCQ FAC and GRR PRIV do. The crew's first shift is the night of 2026-12-03; move this date if the start moves."
+ },
  "LCQ FAC": {
   "scored_from": "2026-06-11",
   "_comment": "LCQ bills a static $44,125/month and the page was created 2026-10-10, so the flat budget was back-applied to the start of the window - 1,471 h a month against a dist whose crew first punched 2026-06-11. It has no debriefs to derive a launch date from, hence the explicit date. Correct it if the contract began earlier."
