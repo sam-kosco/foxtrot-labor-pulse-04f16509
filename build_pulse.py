@@ -819,18 +819,32 @@ def apply_double_debriefs(tables, closeout):
 NORM = lambda s: re.sub(r"[^a-z0-9]", "", str(s).lower())
 
 
+# Per-punch attribution (`auto`): the clock hour at or after which a punch
+# is a FRESH DAY SHIFT rather than the tail of the previous evening's. Derived
+# from the punches, not chosen (Sam, 2026-12-09): below it every dist's rows
+# are short midnight segments (TYS PSA 00:00->03:00, median 2.1 h; the 00:00
+# in-time is Paylocity cutting one shift at the day boundary), and from it they
+# are 6-7 h morning shifts ending ~11:00 (TYS PSA 04:23->11:00, FLL FAC
+# 04:50->11:28, MCN EMB 05:00). No dist on the pulse starts night work in the
+# 04:00-05:59 gap, which is what makes one company-wide cutoff safe.
+AUTO_CUTOFF = 4
+
 INDEX_SHEET = "Locations"       # the index sheet, not a location itself
 INDEX_COLS = ("Sheet", "Labor Dists", "Attribution", "Salaried Dists", "Notes")
 
 
 def _parse_attribution(sheet, text, dists, facility):
-    """One Attribution cell -> (shift_window, plain_day_dists).
+    """One Attribution cell -> (shift_window, plain_day_dists, auto_day_dists).
 
-    The vocabulary is the three rules the build actually has:
+    The vocabulary is the four rules the build actually has:
       shift           12h shift-back; an overnight shift credits the day it
                       started. What a cabin crew working past midnight needs.
       day             the plain calendar day of the punch. What a day crew
                       needs, and what every facility takes.
+      auto            per punch, by its own start hour: the shift-back below
+                      AUTO_CUTOFF, the calendar day from it. For a cost centre
+                      holding a day crew AND a night crew, where neither of
+                      the two rules above is right for all of it.
       HH:MM-HH:MM     a shift window, for the one dist split across two pages
                       by shift (CLE DAY / CLE NIGHT). A wrapping window is
                       overnight and keeps the shift-back inside itself.
@@ -853,20 +867,23 @@ def _parse_attribution(sheet, text, dists, facility):
     def one(rule, who):
         rule = rule.strip().lower()
         if rule == "shift":
-            return None, []
+            return None, [], []
         if rule == "day":
-            return None, list(who)
+            return None, list(who), []
+        if rule == "auto":
+            return None, [], list(who)
         m = re.fullmatch(r"(\d{1,2}):\d{2}\s*[-\u2013]\s*(\d{1,2}):\d{2}", rule)
         if m:
-            return {"from": int(m.group(1)), "to": int(m.group(2))}, []
+            return {"from": int(m.group(1)), "to": int(m.group(2))}, [], []
         raise SystemExit(
             f"Service Budgets '{INDEX_SHEET}' sheet: {sheet!r} has Attribution "
-            f"{rule!r}, which is not 'shift', 'day' or a window like "
+            f"{rule!r}, which is not 'shift', 'day', 'auto' or a window like "
             f"'07:00-19:00'.")
 
     if "=" in txt:
         known = {d.upper(): d for d in dists}
         plain = []
+        auto = []
         for part in re.split(r"[;,]", txt):
             if not part.strip():
                 continue
@@ -877,7 +894,7 @@ def _parse_attribution(sheet, text, dists, facility):
                     f"Service Budgets '{INDEX_SHEET}' sheet: {sheet!r} sets "
                     f"Attribution for {name!r}, which is not one of its Labor "
                     f"Dists ({', '.join(dists)}).")
-            win, pl = one(rule, [known[name.upper()]])
+            win, pl, au = one(rule, [known[name.upper()]])
             if win:
                 raise SystemExit(
                     f"Service Budgets '{INDEX_SHEET}' sheet: {sheet!r} gives "
@@ -885,7 +902,8 @@ def _parse_attribution(sheet, text, dists, facility):
                     f"two pages, so it applies to the whole sheet — put it "
                     f"alone in the cell.")
             plain += pl
-        return None, plain
+            auto += au
+        return None, plain, auto
     return one(txt, dists)
 
 
@@ -1050,7 +1068,7 @@ def merge_budget_config(stations, budgets, catalog, overrides, index=None):
         # right treatment; fac_only covers any future non-"FAC" naming.
         facility = st_name.strip().upper().endswith("FAC") or fac_only
         if ix:
-            shift_window, plain_day_dists = _parse_attribution(
+            shift_window, plain_day_dists, auto_day_dists = _parse_attribution(
                 st_name, ix["attribution_text"], labor_keys, facility)
             # The index is authoritative. A FAC-named sheet that says "shift"
             # means shift — otherwise the name would silently veto the cell,
@@ -1061,6 +1079,7 @@ def merge_budget_config(stations, budgets, catalog, overrides, index=None):
         else:
             shift_window = ovr.get("shift_window")
             plain_day_dists = ovr.get("plain_day_dists")
+            auto_day_dists = ovr.get("auto_day_dists")
         # The tab takes the sheet's name unless the override renames it
         # (Sam, 2026-09-28: the "DFW WIDEBODY" sheet shows as "DFW WIDE").
         # Renamed HERE, so everything downstream — debrief gates, manager
@@ -1082,6 +1101,8 @@ def merge_budget_config(stations, budgets, catalog, overrides, index=None):
                            "labor_from": ovr.get("labor_from"),
                            "shift_window": shift_window,
                            "plain_day_dists": plain_day_dists,
+                           # Per-punch attribution, for a dist with both crews.
+                           "auto_day_dists": auto_day_dists,
                            # Collapsible service groups: the order they render
                            # in. A station without this renders flat.
                            "group_order": ovr.get("group_order"),
@@ -1469,6 +1490,17 @@ def load_hours(emp):
     # crews sharing one labor dist (CLE DAY / CLE NIGHT). Punch times are
     # already station-local in the Paylocity export. -1 = no punch-in.
     h["punch_hour"] = [int(p.hour) if pd.notna(p) else -1 for p in punch]
+    #  attr_date_auto  — per punch: the shift-back for a punch that begins
+    #                    before AUTO_CUTOFF (the midnight tail of the previous
+    #                    evening's shift, which belongs to the day it started),
+    #                    the plain calendar day from AUTO_CUTOFF on (a fresh
+    #                    morning shift, which does not). This is what the other
+    #                    two rules each approximate for half a station; a dist
+    #                    holding BOTH crews is what they cannot do.
+    h["attr_date_auto"] = [
+        s if ph < AUTO_CUTOFF else p
+        for s, p, ph in zip(h["attr_date"], h["attr_date_plain"], h["punch_hour"])
+    ]
 
     # Shifts still in progress when the CSV was generated (punch-in, no
     # punch-out, 0 paid hours). The pulse no longer estimates them (Sam,
@@ -1802,7 +1834,8 @@ _NO_LAUNCH_GATE = object()
 
 
 def worked_hours(cfg, hsel_shift, hsel_plain, emp, year, month, ndays,
-                 gates=None, launch=_NO_LAUNCH_GATE, split=None, extra=None):
+                 gates=None, launch=_NO_LAUNCH_GATE, split=None, extra=None,
+                 hsel_auto=None):
     """Per-day worked hours for one station config in one month: hourly
     punches + open-shift estimates + 40/7 per active salaried head, with
     optional per-dist gates and a station-wide launch gate.
@@ -1819,7 +1852,8 @@ def worked_hours(cfg, hsel_shift, hsel_plain, emp, year, month, ndays,
 
     cfg keys used: labor_keys, salary_keys (explicit [] = no salaried
     imputation), facility (True = plain calendar-day attribution),
-    shift_window. Returns (hourly, inc_n, sal_counts, worked, split_h), lists
+    shift_window, plain_day_dists, auto_day_dists (per-punch attribution —
+    the caller must then pass hsel_auto, a slice of attr_date_auto). Returns (hourly, inc_n, sal_counts, worked, split_h), lists
     indexed by day-1; split_h is the shared salaried hours already in worked. inc_n counts punches still open when the hours file was cut:
     they contribute no hours (the pulse does not estimate) and only drive the
     asterisk on the page.
@@ -1854,6 +1888,15 @@ def worked_hours(cfg, hsel_shift, hsel_plain, emp, year, month, ndays,
     # yesterday). ASK when adding any new dist: does the crew work past
     # midnight? See CLAUDE.md.
     plain_dists = {k.upper() for k in (cfg.get("plain_day_dists") or [])}
+    # Per-punch attribution beats both of the above for the dists that carry
+    # it: neither one rule is right for a cost centre holding a day crew and a
+    # night crew at once (STL AA CAB, PVD AA CAB). Loud, not silent, if the
+    # caller forgot the slice — a fallback here would publish wrong days.
+    auto_dists = {k.upper() for k in (cfg.get("auto_day_dists") or [])}
+    if auto_dists and hsel_auto is None:
+        raise SystemExit(
+            f"worked_hours: {sorted(auto_dists)} use per-punch attribution but "
+            f"no hsel_auto was passed — the caller must slice attr_date_auto.")
 
     def gated_out(dist, dnum):
         g = gates.get(dist)
@@ -1861,8 +1904,11 @@ def worked_hours(cfg, hsel_shift, hsel_plain, emp, year, month, ndays,
 
     hourly_pool = hsel[hsel["pay_type"] == "Hourly"]
     plain_pool = hsel_plain[hsel_plain["pay_type"] == "Hourly"]
+    auto_pool = (hsel_auto[hsel_auto["pay_type"] == "Hourly"]
+                 if hsel_auto is not None else None)
     for key in keys:
-        pool = plain_pool if key in plain_dists else hourly_pool
+        pool = (auto_pool if key in auto_dists
+                else plain_pool if key in plain_dists else hourly_pool)
         sub = pool[pool["labor_dist"].str.upper() == key]
         if sub.empty:
             continue
@@ -1931,8 +1977,12 @@ def attribution_of(cfg):
         base = "calendar day (facility)"
     else:
         plain = {d.upper() for d in (cfg.get("plain_day_dists") or [])}
+        auto = {d.upper() for d in (cfg.get("auto_day_dists") or [])}
         keys = {d.upper() for d in (cfg.get("labor_keys") or [])}
-        if keys and keys <= plain:
+        if keys and keys <= auto:
+            base = (f"per punch (before {AUTO_CUTOFF:02d}:00 credits the day "
+                    f"the shift started, later takes its own calendar day)")
+        elif keys and keys <= plain:
             # every dist is day-shift: saying "12h shift-back, except…" would
             # name a rule that applies to nothing here
             base = "calendar day (day crews)"
@@ -1941,6 +1991,9 @@ def attribution_of(cfg):
             rest = [d for d in (cfg.get("plain_day_dists") or [])]
             if rest:
                 base += f"; calendar day for {', '.join(rest)}"
+            per = [d for d in (cfg.get("auto_day_dists") or [])]
+            if per:
+                base += f"; per punch for {', '.join(per)}"
     return base
 
 
@@ -2239,6 +2292,7 @@ def build_month(year, month, stations, tables, hours, emp, closeout, hours_start
 
     hsel_shift = month_slice("attr_date")        # commercial stations
     hsel_plain = month_slice("attr_date_plain")  # facility stations
+    hsel_auto = month_slice("attr_date_auto")    # per-punch (`auto`)
 
     out = {}
     for st_name, cfg in stations.items():
@@ -2277,7 +2331,8 @@ def build_month(year, month, stations, tables, hours, emp, closeout, hours_start
             cfg, hsel_shift, hsel_plain, emp, year, month, ndays,
             gates=labor_gates.get(st_name, {}),
             launch=hours_start.get(st_name, _NO_LAUNCH_GATE),
-            split=split, extra=(split_extra or {}).get(st_name))
+            split=split, extra=(split_extra or {}).get(st_name),
+            hsel_auto=hsel_auto)
 
         # weekly blocks + stats (avg over elapsed days only)
         weeks = []

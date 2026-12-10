@@ -15,7 +15,8 @@ Worked hours use the exact contract the commercial pulse uses
 head), with one deliberate difference: day attribution defaults to the plain
 calendar day the punch falls on (Sam, 2026-08-31: "assign work to the day it
 is logged on Paylocity" — MRO crews work day shifts, no 12 h shift-back).
-A sheet may opt back into the commercial rule with an `Attribution` row
+A sheet may say `auto` for per-punch attribution, or opt back into the
+commercial rule with an `Attribution` row
 valued "shift".
 """
 import json
@@ -119,14 +120,21 @@ def main():
         ndays = bp.month_days(y, m)
         hsel_shift = month_slice(hours, "attr_date", y, m)
         hsel_plain = month_slice(hours, "attr_date_plain", y, m)
+        hsel_auto = month_slice(hours, "attr_date_auto", y, m)
         for loc, mc in mro.items():
             attribution = str(mc["config"].get("Attribution")
                               or "plain").strip().lower()
             cfg = {"labor_keys": mc["dists"],
                    "facility": attribution != "shift"}
+            # An MRO sheet may say `auto` too: per punch, the shift-back below
+            # bp.AUTO_CUTOFF and the calendar day from it. Same rule the
+            # commercial build takes from the Locations index, so a dist whose
+            # crew runs both shifts reads the same on the board as on the page.
+            if attribution == "auto":
+                cfg["auto_day_dists"] = mc["dists"]
             hourly, inc_n, sal, worked, split_h = bp.worked_hours(
                 cfg, hsel_shift, hsel_plain, emp, y, m, ndays,
-                split=split, extra=split_extra.get(loc))
+                split=split, extra=split_extra.get(loc), hsel_auto=hsel_auto)
             for i in range(ndays):
                 d = bp.date(y, m, i + 1)
                 if start <= d <= bp.TODAY:
