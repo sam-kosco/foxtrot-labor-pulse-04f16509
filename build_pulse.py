@@ -197,6 +197,29 @@ def load_ultra():
     out["Shroud Count"] = (
         pd.to_numeric(t[shroud], errors="coerce").fillna(0) if shroud else 0
     )
+    # AA Disinsections are priced by airframe (Sam, 2026-12-11): 4 h on a
+    # widebody, 2 h on a narrowbody, told apart by this column. It is blank on
+    # every other job type in the table, so it is only ever read through a
+    # spec that also filters Service.
+    has_ac = "AC Type" in t.columns
+    out["AC Type"] = (t["AC Type"].astype(str).str.strip() if has_ac else "")
+    dis = out["Service"].str.upper() == "AA DISINSECTION"
+    if dis.any():
+        if not has_ac:
+            # Silently reading "" would zero BOTH disinsection rows while the
+            # jobs sit in the table - the same failure load_apu refuses.
+            raise SystemExit(
+                "Ultra Debriefs has AA Disinsection rows but no 'AC Type' "
+                "column: the widebody/narrowbody split cannot be made, and "
+                "both rows would read 0. Restore the column.")
+        odd = sorted({a for a in out.loc[dis, "AC Type"]
+                      if a.upper() not in ("WIDEBODY", "NARROWBODY")})
+        if odd:
+            # Announced, not fatal: one typo'd row should not stale the page,
+            # but it must not vanish either - neither spec will match it.
+            print(f"  !! AA Disinsection rows with an unrecognised AC Type "
+                  f"{odd}: counted by NEITHER the widebody nor the narrowbody "
+                  f"row. Fix the debrief or add the spelling to the specs.")
     return out
 
 

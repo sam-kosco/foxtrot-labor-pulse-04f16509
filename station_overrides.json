@@ -363,7 +363,7 @@
   "_comment_feam": "CVG FEAM folded into this page 2026-11-24 (Sam): its own pulse page and MRO board are retired, FEAM work is logged here as misc, and the dist joins as of October \u2014 Apr-Sep FEAM hours were never scored anywhere and must not restate this page."
  },
  "DAL PRIV": {
-  "_comment": "Split out of the pooled DFW-DAL page on 2026-10-20 (Sam). While pooled, DAL's launch was gated per-dist via DFW-DAL's labor_from_first_debrief, because a station-wide gate there would have erased every DFW hour before DAL's first JSX debrief. Standing alone it takes the ordinary station gate instead. EXPECT THIS PAGE TO READ OVER: 7 JSX debrief rows of budget against one salaried head imputed at 5.71 h/day, with no hourly punches since the gate date. That is a staffing picture, not an over-run.",
+  "_comment": "RETIRED 2026-12-11 (Sam): the DAL JSX work and its service budgets moved onto DFW WIDEBODY, which is the crew that does it, and the DAL PRIV sheet is being deleted from Service Budgets.xlsx. This entry is deliberately LEFT BEHIND, and is inert the moment that sheet goes: merge_budget_config iterates the workbook's sheets and only ever looks an override up by sheet name, so an override with no sheet is never read. It is here so the two halves of the retirement can land in either order - if this repo's commit arrives before the workbook edit, the still-live DAL PRIV sheet keeps its launch gate instead of suddenly un-suppressing 31.5 h of June labor against no budget. Safe to delete once the sheet is gone and a build has run.",
   "hours_from_first_debrief": true
  },
  "DFW CABIN": {
@@ -414,8 +414,165 @@
   }
  },
  "DFW WIDEBODY": {
-  "hours_from_first_debrief": true,
-  "_comment": "Widebody split out of DFW-DAL (Sam, 2026-09-28): its own page so the widebody turn budget is scored against the widebody crew's hours instead of being averaged into the DFW-DAL pool. The Service Budgets sheet is 'DFW WIDEBODY' (matching the labor dist); the page is titled DFW WIDE via `display`. Sheet name starts 'DFW', so {LOC} resolves to DFW and the catalog's widebodyturns template counts Widebody_Debriefs rows for Location DFW with no override needed. hours_from_first_debrief (Sam, 2026-09-28): no labor counts before the station's first widebody debrief \u2014 the crew's hours before the first turn are ramp-up, and scoring them against a budget that does not exist yet would show the page as massively over. While Widebody Debriefs.xlsx is still empty this suppresses every hour, so the page reads 0/0 until the first turn lands and then starts counting from that day. plain_day_dists repeats here because the crew never works past midnight \u2014 a day shift must not be shifted back 12 h onto the previous day."
+  "scored_from": "2026-09-20",
+  "_comment": "Widebody split out of DFW-DAL (Sam, 2026-09-28): its own page so the widebody turn budget is scored against the widebody crew's hours instead of being averaged into the DFW-DAL pool. The Service Budgets sheet is 'DFW WIDEBODY' (matching the labor dist); the page is titled DFW WIDE via `display`. Sheet name starts 'DFW', so {LOC} resolves to DFW and the catalog's widebodyturns template counts Widebody_Debriefs rows for Location DFW with no override needed. hours_from_first_debrief (Sam, 2026-09-28): no labor counts before the station's first widebody debrief \u2014 the crew's hours before the first turn are ramp-up, and scoring them against a budget that does not exist yet would show the page as massively over. While Widebody Debriefs.xlsx is still empty this suppresses every hour, so the page reads 0/0 until the first turn lands and then starts counting from that day. plain_day_dists repeats here because the crew never works past midnight \u2014 a day shift must not be shifted back 12 h onto the previous day. **DAL PRIV AND THE AA DISINSECTIONS FOLDED IN HERE 2026-12-11 (Sam): this crew does both, and the DAL PRIV page is retired.** The five JSX services are pinned to Location=DAL and MUST STAY pinned: the sheet name starts 'DFW', so the catalog's {LOC} would resolve them to DFW and count nothing (DAL PRIV needed no pins only because its own sheet name started 'DAL'). The disinsections come off Ultra_Debriefs, whose 'Service' column now holds a FOURTH value, 'AA Disinsection', beside Ultra Cleaning / Shroud Cleaning / Mainline RON - they are priced by airframe off the debrief's own 'AC Type', 4 h widebody and 2 h narrowbody, so they are two rows rather than one. All 12 so far are Location DFW and AC Type Widebody, so the narrowbody row reads 0 until one is filed; that is the forward case, not a misconfiguration. Checked when this landed: every other Ultras/Shroud consumer (BNA, CLE NIGHT, CMH, DFW CABIN, STL AA Ultra) pins Service explicitly, so the new value is not silently swept into an Ultra count, and no disinsection shares a tail and day with a widebody turn, so counting both as aircraft does not double-count a plane. **scored_from REPLACED hours_from_first_debrief here, and must stay (Sam, 2026-12-11: \"don't push the gate back\").** The derived gate takes the EARLIEST debrief of any service on the page, and folding DAL in brought JSX history reaching back to 2026-08-19 where the widebody turns start 2026-09-20 - which would have re-opened this page a month early and un-suppressed 99.5 h of ramp-up labor (September 587.1 -> 686.6) that was deliberately gated out when the page launched. Same shape as LAS PRIV: a page whose inherited debriefs predate its own crew needs the date, not the derived gate. The cost is accepted and known - DAL's four JSX jobs before 9/20 (one 8/19, one 9/11, two 9/14) take ~96 h of budget out of history with them, 40.6 h of it August, which no page now scores. Move this date only to move the launch.",
+  "services": {
+   "jsxron": {
+    "kind": "count",
+    "aircraft": false,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "JSX_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DAL"
+       ],
+       [
+        "RON",
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "jsxinteriordetail": {
+    "kind": "count",
+    "aircraft": false,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "JSX_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DAL"
+       ],
+       [
+        "Interior Detail",
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "jsxcarpetextraction": {
+    "kind": "count",
+    "aircraft": false,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "JSX_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DAL"
+       ],
+       [
+        "Carpet Extraction",
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "jsxexteriordetail145": {
+    "kind": "count",
+    "aircraft": false,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "JSX_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DAL"
+       ],
+       [
+        "Exterior Detail 145",
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "jsxexteriordetailatr": {
+    "kind": "count",
+    "aircraft": false,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "JSX_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DAL"
+       ],
+       [
+        "Exterior Detail ATR",
+        1
+       ]
+      ]
+     }
+    ]
+   },
+   "aadisinsectionwidebody": {
+    "kind": "count",
+    "aircraft": true,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "Ultra_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DFW"
+       ],
+       [
+        "Service",
+        "AA Disinsection"
+       ],
+       [
+        "AC Type",
+        "Widebody"
+       ]
+      ]
+     }
+    ]
+   },
+   "aadisinsectionnarrowbody": {
+    "kind": "count",
+    "aircraft": true,
+    "specs": [
+     {
+      "fn": "COUNTIFS",
+      "table": "Ultra_Debriefs",
+      "sum_col": null,
+      "criteria": [
+       [
+        "Location",
+        "DFW"
+       ],
+       [
+        "Service",
+        "AA Disinsection"
+       ],
+       [
+        "AC Type",
+        "Narrowbody"
+       ]
+      ]
+     }
+    ]
+   }
+  }
  },
  "FLL": {
   "group_order": [
