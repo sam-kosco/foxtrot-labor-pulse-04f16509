@@ -1129,6 +1129,16 @@ def merge_budget_config(stations, budgets, catalog, overrides, index=None):
                            # Collapsible service groups: the order they render
                            # in. A station without this renders flat.
                            "group_order": ovr.get("group_order"),
+                           # Loose (ungrouped) rows lead instead of
+                           # trailing the groups. Per station on purpose:
+                           # 10 pages mix grouped and loose rows and 9 of
+                           # them are MRO boards, where the groups ARE the
+                           # families and the one-offs genuinely belong
+                           # underneath. On DFW WIDE the loose row is
+                           # Widebody Turns - the page's own work, 93% of
+                           # its budget - and the folded-in customers are
+                           # what should sit below it (Sam, 2026-12-11).
+                           "loose_first": bool(ovr.get("loose_first")),
                            "services": services}
     for st in stations:
         if st not in budgets:
@@ -2451,6 +2461,7 @@ def build_month(year, month, stations, tables, hours, emp, closeout, hours_start
             "attribution": attribution_of(cfg),
             "services": svc_rows,
             "groups": groups,
+            "loose_first": bool(cfg.get("loose_first")),
             "budgeted": [round(b, 2) for b in budgeted],
             "worked": worked,
             "hourly": [round(h, 2) for h in hourly],

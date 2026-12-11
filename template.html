@@ -448,6 +448,13 @@ forecast board covers — hover a number for what it was">${sv.name}</div>${
     // underneath. Ungrouped stations render exactly as they always have.
     let svcRows;
     if ((S.groups||[]).length){
+      // A station can mix grouped and loose services. Loose rows normally
+      // FOLLOW the groups - on an MRO board the groups are the job families
+      // and the one-offs belong underneath. `loose_first` flips it for a page
+      // whose loose row is the main event rather than a leftover: DFW WIDE's
+      // Widebody Turns is 93% of its budget, against two folded-in customers.
+      const loose = S.services.filter(sv=>!sv.group && !sv.hidden)
+                              .map(svcRow).join("");
       svcRows = S.groups.map(g=>{
         const open = openGroups.has(g.name);
         const kids = open
@@ -459,10 +466,7 @@ forecast board covers — hover a number for what it was">${sv.name}</div>${
           ><span class="tw">&#9656;</span> ${g.name}</div>${
           valCells(g.hours)}</div>${kids}`;
       }).join("");
-      // A station can mix grouped and loose services — an MRO location
-      // groups its families and leaves the one-offs alone. Loose rows follow
-      // the groups rather than vanishing.
-      svcRows += S.services.filter(sv=>!sv.group && !sv.hidden).map(svcRow).join("");
+      svcRows = S.loose_first ? loose + svcRows : svcRows + loose;
     } else {
       svcRows = S.services.map(svcRow).join("");
     }
@@ -550,10 +554,11 @@ forecast board covers — hover a number for what it was">${sv.name}</div>${
   // The Other row is hand-logged revenue, not a service with a rate — it has
   // no sensible line here, and the rate behind it is deliberately not shown.
   const rated = S.services.filter(sv=>sv.kind!=="misc");
+  const looseRates = () => rated.filter(sv=>!sv.group).map(rateRow).join("");
   const rates = allPriced ? byRate()
     : (S.groups||[]).length
-    ? S.groups.map(g=>`<div class="ratehd">${g.name}</div>` + groupRates(g)).join("")
-      + rated.filter(sv=>!sv.group).map(rateRow).join("")
+    ? (gs => S.loose_first ? looseRates() + gs : gs + looseRates())(
+        S.groups.map(g=>`<div class="ratehd">${g.name}</div>` + groupRates(g)).join(""))
     : rated.map(rateRow).join("");
   $("#rates").innerHTML = `<div class="hd">${curStation} Service Budgets</div>${rates}`;
 }
